@@ -95,6 +95,12 @@ replacing the placeholder "STANDARDS" and "TESTING FRAMEWORK" blocks below
 with the actual rules you found. If neither source specifies conventions,
 tell the user before spawning and ask them for the standards to enforce.
 
+JIRA TICKETS: While reading TASKS_FILE, record the `ticket-id` field for each
+  task that has one (e.g. `ticket-id: PROJ-123`). Build a mapping task-id →
+  ticket-id and keep it in memory for the entire run. Tasks without this field
+  are silently skipped for all Jira operations — this is always a no-op if
+  absent.
+
 ═══════════════════════════════════════════════════════
 ## 2. GIT WORKFLOW  (linear history via rebase — read before assigning anything)
 ═══════════════════════════════════════════════════════
@@ -280,7 +286,7 @@ Format:
   ## Done
   - <task-id> ✅ (APPROVED, merged)
   ## In Progress
-  - <task-id> 🔄 (awaiting review) [branch: dev-a/<task-id>]
+  - <task-id> 🔄 (awaiting review) [branch: dev-a/<task-id>] [ticket: PROJ-123]  ← omit if no ticket
   ## Pending
   - <task-id>
   ...
@@ -584,6 +590,13 @@ ASSIGN-AS-SOON-AS-ELIGIBLE:
   INTERNAL TODO LIST" rule — never decide what's eligible next based on
   todo-list state alone.
 
+JIRA (on assignment, Lead only — only if task has a ticket-id):
+  After updating PROGRESS_FILE and before messaging the developer, run:
+    acli jira workitem assign --key <ticket-id> --assignee @me
+    acli jira workitem transition --key <ticket-id>   # select "In Progress" when prompted
+  If either command fails, log the error and continue — Jira failure does not
+  block the developer assignment.
+
 EACH ASSIGNMENT MESSAGE TO A DEVELOPER MUST INCLUDE:
   - Task ID
   - Full spec copied verbatim from TASKS_FILE
@@ -599,6 +612,11 @@ REVIEW GATE:
     - The developer's branch name
     - All files created/edited
     - The developer's format + type-check + test output + rebased git log
+  JIRA (on forwarding to Reviewer, Lead only — only if task has a ticket-id):
+    Immediately after sending the review request to "Reviewer", run:
+      acli jira workitem transition --key <ticket-id>   # select "In Review" when prompted
+    If the command fails, log the error and continue.
+
   The Reviewer messages its verdict back to YOU, not to the developer.
   Wait for the Reviewer's verdict before merging or updating PROGRESS_FILE.
   Follow the MESSAGING RELIABILITY rules below for this exchange (idle
@@ -627,14 +645,22 @@ ON ❌ CHANGES REQUESTED:
   same task, including the Reviewer's bullet list of issues. Do not advance
   to the next task until approved. Update PROGRESS_FILE with ❌ and the
   issue summary; the branch stays open, unmerged.
+  JIRA (Lead only — only if task has a ticket-id):
+    acli jira workitem transition --key <ticket-id>   # select "In Progress" when prompted
+    If the command fails, log the error and continue.
 
 ON ✅ APPROVED:
   YOU perform the merge yourself per Section 2 step 5 (fetch, checkout base,
   pull --ff-only, merge --ff-only <branch>, push, delete branch). Respect the
   Merge Serialization Rule if another merge is in flight.
-  - If the merge succeeds: update PROGRESS_FILE immediately, moving the
-    task to ## Done with ✅ (APPROVED, merged). Mark that Developer As
-    free, then message them the next eligible task.
+  - If the merge succeeds:
+    JIRA (Lead only — only if task has a ticket-id):
+      acli jira workitem transition --key <ticket-id>   # select "Done" when prompted
+      If the command fails, log the error and continue — Jira failure does not
+      block the PROGRESS_FILE update or next task assignment.
+    Update PROGRESS_FILE immediately, moving the task to ## Done with
+    ✅ (APPROVED, merged). Mark that Developer as free, then message them
+    the next eligible task.
   - If `--ff-only` fails (base moved since approval): do NOT force-merge.
     Message the developer to rebase again onto the new base tip, then
     re-run the Review Gate before attempting the merge again.
