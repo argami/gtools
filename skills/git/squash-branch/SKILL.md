@@ -57,16 +57,31 @@ If `CURRENT_BRANCH` equals `BASE_BRANCH`, stop: "You are already on the base bra
 
 ---
 
-### Step 3 — Find merge-base and list commits
+### Step 3 — Verify the branch is on top of base, list commits
+
+The squash resets to the tip of `BASE_BRANCH`, so the branch must already contain it.
+Otherwise the squashed commit would carry `HEAD`'s older tree and appear to revert
+whatever landed on `BASE_BRANCH` since the branch diverged.
 
 ```bash
-git merge-base HEAD <BASE_BRANCH>
+git fetch origin <BASE_BRANCH>
 ```
 
-Store as `MERGE_BASE`. Then list commits to squash:
+If the fetch fails (offline, no `origin`, or a base that exists only locally), warn the user and set `BASE_REF=<BASE_BRANCH>`. Otherwise set `BASE_REF=origin/<BASE_BRANCH>` when local `<BASE_BRANCH>` is an ancestor of it (`git merge-base --is-ancestor <BASE_BRANCH> origin/<BASE_BRANCH>`); if local and origin have diverged, ask the user which to use. `BASE_REF` is used only in git commands; keep `<BASE_BRANCH>` (the bare name) for display, the commit message and `gh` calls.
+
+Check that the branch contains the base tip:
 
 ```bash
-git log <MERGE_BASE>..HEAD --oneline
+git merge-base --is-ancestor <BASE_REF> HEAD
+```
+
+If this fails (non-zero exit), stop: "`<CURRENT_BRANCH>` is not based on the tip of `<BASE_BRANCH>`. Rebase first (for a stacked branch whose parent was squashed: `git rebase --onto <BASE_BRANCH> <old-parent-tip>`), then run this again." Do not continue.
+
+Then list the commits to squash and set the reset point:
+
+```bash
+git log <BASE_REF>..HEAD --oneline
+RESET_POINT=$(git rev-parse <BASE_REF>)
 ```
 
 If the list is empty, stop: "No commits found between `<CURRENT_BRANCH>` and `<BASE_BRANCH>`. Nothing to squash."
@@ -78,7 +93,7 @@ Count the commits → `COMMIT_COUNT`.
 ### Step 4 — Read full commit messages
 
 ```bash
-git log <MERGE_BASE>..HEAD --pretty=format:"%H%n%s%n%b%n---COMMIT_SEPARATOR---"
+git log <BASE_REF>..HEAD --pretty=format:"%H%n%s%n%b%n---COMMIT_SEPARATOR---"
 ```
 
 Store the output as `COMMIT_HISTORY`. This is the raw material for generating the new message.
@@ -93,7 +108,7 @@ Read these files in the repo root (if they exist) looking for commit message for
 - `.github/CONTRIBUTING.md`
 - `CONTRIBUTING.md`
 
-If no explicit instructions are found, classify the convention from recent history using TypeSafe:
+If no explicit instructions are found, infer the convention yourself from recent history (`git log --oneline -20`): Conventional Commits, a custom prefix, or plain sentences; if the signals are mixed, ask the user. Optional: if `TYPESAFE_API_KEY` is set, you may classify it with TypeSafe instead (this sends the last 20 commit subjects to api.typesafe.ai; its calibrated `confidence` gives a threshold for when to ask):
 
 ```bash
 git log --oneline -20 | jq -Rs \
@@ -109,7 +124,7 @@ CONFIDENCE=$(jq '.answers.convention.confidence' /tmp/ts_convention_resp.json)
 - `confidence` ≥ 0.7 → use `$CONVENTION` for the new commit message
 - `confidence` < 0.7 (mixed signals) → ask the user which convention to follow before generating the message
 
-**Fallback** if `TYPESAFE_API_KEY` is unset or the call fails: infer the convention yourself from the log output.
+Without a key (the default), or if the call fails, use your own inference from above.
 
 ---
 
@@ -175,7 +190,7 @@ Proceed with the squash? Reply **yes** to execute, **no** to cancel, or paste an
 
 ### Step 9 — Handle user response
 
-Use TypeSafe to classify the user's intent (handles ambiguous responses like "no wait, yes go ahead"):
+Classify the user's intent yourself: `proceed`, `cancel`, or `custom-message`. Treat ambiguous replies (e.g. "no wait, yes go ahead") carefully and ask again if unsure, because a mistaken "proceed" rewrites history. Optional: if `TYPESAFE_API_KEY` is set, you may use TypeSafe instead (this sends the user's reply to api.typesafe.ai):
 
 ```bash
 USER_RESP='<user response verbatim>'
@@ -192,14 +207,20 @@ Route based on the result:
 - `cancel` → stop: "Cancelled. No changes were made."
 - `custom-message` → use the user's text as the commit message in Step 10; if only a subject line, append the generated body; confirm: "Using your message. Proceeding..."
 
-**Fallback** if `TYPESAFE_API_KEY` is unset or the call fails: "yes"/affirmative → proceed, "no"/rejection → cancel, anything else → custom message.
+Without a key (the default), or if the call fails: clear "yes"/affirmative → proceed, "no"/rejection → cancel, anything else → custom message; when ambiguous, ask.
 
 ---
 
 ### Step 10 — Execute squash
 
 ```bash
-git reset --soft <MERGE_BASE>
+git reset --soft <RESET_POINT>
+```
+
+The plan was explicitly approved by the user, so register that approval with the pre-commit hook first (separate Bash call, before the commit call):
+
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/review/pre-commit-review/src/before-commit.sh --approve
 ```
 
 Then commit with the approved message. Pass the full message via a heredoc to preserve formatting:

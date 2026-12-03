@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "gtools",
+  "description": "Skills for GitHub PR workflows, review loops, and multi-agent task orchestration in Claude Code.",
+  "owner": {
+    "name": "argami",
+    "url": "https://github.com/argami"
+  },
+  "plugins": [
+    {
+      "name": "gtools",
+      "source": "./",
+      "description": "GitHub workflow automation: squash branches, manage PR review threads, automate timesheets, and orchestrate multi-agent task execution.",
+      "category": "development",
+      "tags": [
+        "github",
+        "git",
+        "review",
+        "pull-request",
+        "workflow"
+      ]
+    }
+  ]
+}

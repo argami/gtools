@@ -2,7 +2,7 @@
 name: update_timesheets
 description: Updates BambooHR timesheet entries, automatically calculating hours based on day of week.
 when_to_use: Use when the user asks to "update timesheets", "fill in hours", "clock in/out", "actualizar timesheets", "rellenar horas" or similar, in English or Spanish, specifying dates in natural language, a range, or a list.
-argument-hint: "<dates> [--dry-run] [--session <value>] [--csrf <value>] [--employeeId <value>] [--verbose]"
+argument-hint: "<dates> [--dry-run] [session=<value>] [csrf=<value>] [employeeId=<value>] [domain=<value>] [--verbose]"
 arguments:
   - name: <dates>
     description: "Dates in natural language: today, this week, 2026-08-14, ranges (2026-08-10...2026-08-14), weekday names, or Spanish equivalents"
@@ -18,6 +18,9 @@ arguments:
     required: false
   - name: "employeeId=<value>"
     description: Override stored BambooHR employee ID for this run
+    required: false
+  - name: "domain=<value>"
+    description: Override stored BambooHR company subdomain for this run
     required: false
   - name: verbose
     description: Show masked curl commands being executed
@@ -43,13 +46,19 @@ Use today's actual date (from the system/session context) as the reference point
 
 ## 2. Compute the shift for each date
 
-> **Note:** The shift schedule below is an example. Edit these times to match your company's working hours before using this skill.
+Read the working schedule from the optional `schedule` key of `~/.timesheets_config.json` (see step 4). Weekdays not listed have no shift. If the key is missing, use this default and tell the user once that it can be changed in the config file:
 
-Apply these rules based on day of week, and drop any date that falls on Saturday or Sunday (no shift):
+```json
+"schedule": {
+  "mon": [["09:00","13:00"], ["14:00","18:30"]],
+  "tue": [["09:00","13:00"], ["14:00","18:30"]],
+  "wed": [["09:00","13:00"], ["14:00","18:30"]],
+  "thu": [["09:00","13:00"], ["14:00","18:30"]],
+  "fri": [["09:00","15:00"]]
+}
+```
 
-- Monday–Thursday: `09:00-13:00` and `14:00-18:30` (two entries)
-- Friday: `09:00-15:00` (one entry)
-- Saturday/Sunday: skip, no entry
+Each `[start, end]` pair becomes one entry (`trackingId` 1, 2, … in order). Drop any date whose weekday has no shift (Saturday/Sunday by default).
 
 ## 3. Extract optional parameters from the prompt
 
@@ -57,9 +66,9 @@ If the user includes any of these in their message, use them instead of stored/d
 
 - `session=<value>` → PHPSESSID
 - `csrf=<value>` → x-csrf-token
-- `domain=<value>` → BambooHR company subdomain (e.g. `domain=wizeline` → uses `wizeline.bamboohr.com`)
+- `domain=<value>` → BambooHR company subdomain (e.g. `domain=acme` → uses `acme.bamboohr.com`)
 - `employeeId=<value>` → employee ID (no default — see step 4 if not provided/stored)
-- **dry-run intent** — call TypeSafe with a Noul question (catches all phrasings in any language):
+- **dry-run intent** — decide yourself whether the user wants a preview only (any phrasing, any language); if unsure, ask: "Do you want to preview only, or submit for real?". Optional: if `TYPESAFE_API_KEY` is set, you may use TypeSafe, which returns a calibrated probability (this sends the user's message to api.typesafe.ai):
   ```bash
   USER_MSG='<user message verbatim>'
   DRYRUN_PROB=$(jq -n --arg state "$USER_MSG" \
@@ -74,18 +83,20 @@ If the user includes any of these in their message, use them instead of stored/d
   - ≤ 0.3 → live mode
   - between 0.3 and 0.7 → ask: "Do you want to preview only, or submit for real?"
 
-  **Fallback** if `TYPESAFE_API_KEY` is unset or the call fails: match keywords `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any phrase explicitly meaning "don't send".
+  Without a key (the default), or if the call fails: match keywords `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any phrase explicitly meaning "don't send".
 - `verbose` / `-v` → show the actual `curl` command(s) being run (masking tokens). Without this, never print `curl` commands to the user, in dry-run or real mode.
 
 ## 4. Load or request credentials
 
-**This step is mandatory and non-skippable, in both normal and dry-run mode.** Never proceed to the summary table (step 5) without having resolved real `phpsessid`, `csrf_token`, **and `employee_id`** first — not even "just to preview" or "just to show the table". If any of the three is missing, stop everything else and ask before doing anything more.
+**This step is mandatory and non-skippable, in both normal and dry-run mode.** Never proceed to the summary table (step 5) without having resolved real `phpsessid`, `csrf_token`, `employee_id` **and `bamboohr_domain`** first — not even "just to preview" or "just to show the table". If any of them is missing, stop everything else and ask before doing anything more.
 
 Credentials persist in `~/.timesheets_config.json` on the user's machine. Use your bash tool to read it:
 
 ```bash
 cat ~/.timesheets_config.json 2>/dev/null || echo "{}"
 ```
+
+`bamboohr_domain` is required: configs saved before it existed will be asked for it once, then it is stored (in dry-run mode it is kept in memory only, so it is asked again next time).
 
 Expected shape:
 
@@ -94,14 +105,17 @@ Expected shape:
   "phpsessid": "...",
   "csrf_token": "...",
   "employee_id": 5010,
-  "bamboohr_domain": "your-subdomain"
+  "bamboohr_domain": "your-subdomain",
+  "schedule": { "mon": [["09:00","13:00"], ["14:00","18:30"]], "fri": [["09:00","15:00"]] }
 }
 ```
 
+`schedule` is optional (see step 2); never overwrite it when saving credentials — keep the existing value.
+
 Resolution order, applied independently to each of the four values (`phpsessid`, `csrf_token`, `employee_id`, `bamboohr_domain`) — same order for normal runs and dry-runs:
-1. Value passed in the current prompt (`session=`, `csrf=`, `employeeId=`).
+1. Value passed in the current prompt (`session=`, `csrf=`, `employeeId=`, `domain=`).
 2. Value stored in `~/.timesheets_config.json`.
-3. If a value isn't found in either place, **stop and ask the user** for just that missing value (see "How to ask for missing values" below). Never invent, placeholder, guess, or default any of these — including `employee_id` (there is no default; it must come from the prompt, the file, or the user). This applies in dry-run mode too, and even if the user only asked for a "preview" or "simulation".
+3. If a value isn't found in either place, **stop and ask the user** for just that missing value (see "How to ask for missing values" below). Never invent, placeholder, guess, or default any of these — including `employee_id`, which has no default.
 
 In **normal mode only** (not dry-run), after a successful send, persist the credentials/employeeId used, e.g.:
 
@@ -116,15 +130,17 @@ cat > ~/.timesheets_config.json << 'EOF'
 EOF
 ```
 
+If the existing file has a `schedule` key, include it unchanged in the rewritten file (or edit the file with `jq` instead of overwriting it).
+
 ### How to ask for missing values
 
-Ask for all missing values **in a single call to your interactive question tool**, with one question per missing value (`employee_id`, `PHPSESSID`, `x-csrf-token`).
+Ask for all missing values **in a single call to your interactive question tool**, with one question per missing value (`employee_id`, `PHPSESSID`, `x-csrf-token`, `bamboohr_domain`).
 
 Important: this tool is multiple-choice, not a text field — the actual value the user types always comes through its free-text "Other" option, not through any preset option label. The tool requires **at least 2 preset options per question**, so for each question use exactly these two:
 - Option 1: "I need help finding it" (or "No lo tengo a mano" in Spanish) — just a shortcut, not meant to hold the answer.
 - Option 2: "I'll enter it now" (or "Lo voy a escribir ahora" in Spanish) — also just a shortcut; don't put the actual value here either.
 
-Neither preset option should look like it contains or should contain the real value — both are just shortcuts. Word the question itself to tell the user to type/paste the actual value using the free-text "Other" option, e.g. "What's your PHPSESSID? (use 'Other' to type/paste it)". Expect the real answers for all three values to arrive via "Other" in each question's response.
+Neither preset option should look like it contains or should contain the real value — both are just shortcuts. Word the question itself to tell the user to type/paste the actual value using the free-text "Other" option, e.g. "What's your PHPSESSID? (use 'Other' to type/paste it)". Expect the real answers for all the values to arrive via "Other" in each question's response.
 
 If you need to explain how to find `PHPSESSID`/`x-csrf-token` before asking (e.g. first time, or the user seems unsure), give this explanation in chat first, then open the interactive question tool:
 
@@ -151,7 +167,7 @@ Keep this exact table (same rows, same order) in memory: you will re-render it i
 
 ## 6. Submit each date with curl
 
-For each valid date, build the JSON body and send it. Example for a Monday–Thursday date (two entries):
+For each valid date, build the JSON body and send it. Example for a date with two shifts:
 
 ```bash
 curl -s -X POST "https://<BAMBOOHR_DOMAIN>.bamboohr.com/timesheet/clock/entries" \
@@ -170,7 +186,7 @@ curl -s -X POST "https://<BAMBOOHR_DOMAIN>.bamboohr.com/timesheet/clock/entries"
   -w "\nHTTP_STATUS:%{http_code}\n"
 ```
 
-For Friday, send a single entry with `"start": "09:00", "end": "15:00"`.
+For a day with a single shift (Friday by default), send one entry; in general send one entry per `[start, end]` pair of that weekday in the schedule.
 
 Run these `curl` commands with your bash tool, but **do not print the command itself to the user** unless they included `verbose`/`-v` in their request — just run it silently and report the outcome (success/error) from the summary in step 7. If `verbose` was requested, you may show the command with `PHPSESSID=***` and `x-csrf-token: ***` masked instead of the real values.
 
@@ -186,12 +202,12 @@ Send one request per date (don't batch multiple dates into a single request). Ch
 
 ## 6b. Dry-run mode
 
-Dry-run mode is triggered when the TypeSafe detection in step 3 returns a probability ≥ 0.7, or (on fallback) when the user's message contains `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any explicit "don't send" phrase.
+Dry-run mode is triggered when the dry-run detection in step 3 says so (TypeSafe probability ≥ 0.7 if used), or when the user's message contains `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any explicit "don't send" phrase.
 
 In dry-run mode:
 
-- Do everything in steps 1–5 normally, **including step 4 (resolving/requesting `phpsessid`, `csrf_token`, and `employee_id`) — this is not optional in dry-run.** If you don't already have all three real values (from the prompt or from `~/.timesheets_config.json`), you must stop and ask the user for the missing ones first, together via the interactive question tool, exactly as in normal mode, before showing anything else.
-- The only difference from normal mode: whatever values you end up with (typed by the user, passed as parameters, or already on disk), use them only in memory for this run. Do **not** create, update, or overwrite `~/.timesheets_config.json` in dry-run mode under any circumstance — not even if the user passed `session=`/`csrf=`/`employeeId=` in the prompt.
+- Do everything in steps 1–5 normally, including step 4 (credentials are resolved exactly as in normal mode).
+- The only difference from normal mode: whatever values you end up with (typed by the user, passed as parameters, or already on disk), use them only in memory for this run. Do **not** create, update, or overwrite `~/.timesheets_config.json` in dry-run mode under any circumstance — not even if the user passed `session=`/`csrf=`/`employeeId=`/`domain=` in the prompt.
 - **Never execute the `curl` commands.** Do not call your bash/network tool to hit BambooHR at all.
 - Describe what would be sent for each date (date, entries, shift times) using the summary table — you also don't need to show the actual `curl` command unless the user also included `verbose`/`-v`. If they did, show the command(s) with `PHPSESSID=***` and `x-csrf-token: ***` masked instead of the real tokens.
 - Clearly label the output as a dry run, e.g. start with "🔎 DRY RUN — no requests were sent" (or the Spanish equivalent "🔎 SIMULACIÓN — no se ha enviado ninguna petición"). If credentials were provided this run but not saved, say so explicitly, e.g. "Credentials were used for this simulation only and were not saved."

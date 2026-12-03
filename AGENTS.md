@@ -13,17 +13,18 @@ The plugin is published as a Claude Code plugin and installed as `gtools:` prefi
 ```
 gtools/
 ├── .claude-plugin/
-│   └── plugin.json           # Plugin metadata (name, version, author)
-├── skills/                   # Each skill in its own directory
-│   ├── squash-branch/
-│   ├── resolve-comments/
-│   ├── list-unresolved-comments/
-│   ├── post-push-review/
-│   ├── pre-commit-review/
-│   ├── update_timesheets/
-│   └── team-lead/
+│   └── plugin.json           # Plugin metadata (name, version, author, userConfig)
+├── skills/                   # Grouped by category folder; each skill in its own directory
+│   ├── git/squash-branch/
+│   ├── review/               # pre-commit-review, post-push-review,
+│   │                         # list-unresolved-comments, resolve-comments
+│   ├── orchestration/team-lead/
+│   └── productivity/update_timesheets/
+├── rules/                    # Opt-in portable rules (plan-mode, language, ...), one .md each
+├── scripts/                  # session-start.sh (rules hook), setup.sh (tool check/install)
+├── tests/hooks.sh            # Smoke tests for the hooks and the rules loader
 └── hooks/
-    └── hooks.json           # Pre/post-tool-use hooks for triggering skills
+    └── hooks.json           # Pre/post-tool-use and session-start hooks
 ```
 
 ### Skills
@@ -37,23 +38,24 @@ Available skills:
 1. **squash-branch** — consolidate all commits since a base branch into one, with auto-generated message
 2. **resolve-comments** — bulk resolve unresolved review threads on a PR via GitHub GraphQL
 3. **list-unresolved-comments** — fetch and display unresolved review threads
-4. **post-push-review** — watch the code-review GitHub Action after push, fix issues, re-push until clean
+4. **post-push-review** — wait for the PR reviewer (app or Action) after push, fix unresolved threads, re-push (max 3 cycles)
 5. **pre-commit-review** — run code-review skill before committing, iterate until issues resolved
 6. **update_timesheets** — submit BambooHR timesheet entries with date parsing and shift calculation
 7. **team-lead** — orchestrate multi-developer task execution with Agent Teams (Lead + 2 Devs + Reviewer)
 
 ### Hooks
 
-Two hooks are defined in `hooks/hooks.json`:
+Three hooks are defined in `hooks/hooks.json`:
 
 - **PreToolUse (git commit)**: **blocks** the commit until pre-commit-review creates an approval marker
 - **PostToolUse (git push)**: reminds user to run post-push-review skill after pushing
+- **SessionStart**: `scripts/session-start.sh` injects the opt-in `rules/*.md` selected by `GTOOLS_RULES` / the `rules` plugin option (default none); a rule with `requires: <tool>` frontmatter is skipped if the tool is missing
 
 ## Skill Development
 
 When adding or modifying skills:
 
-1. Create a new directory under `skills/<skill-name>/` if it doesn't exist
+1. Create a new directory under `skills/<category>/<skill-name>/` (categories: `git`, `review`, `orchestration`, `productivity`; new ones must be added to `skills` in `plugin.json`)
 2. Write a `SKILL.md` file with:
    - Frontmatter: `name`, `description`, `when_to_use`, optional `arguments` (array of {name, description, required})
    - Markdown body: step-by-step instructions (numbered, detailed, actionable)
@@ -63,8 +65,8 @@ When adding or modifying skills:
 ### Naming Conventions
 
 - Skill names use kebab-case: `skill-name` (hyphens, lowercase)
-- GitHub thread-related skills: `list-unresolved-comments` (not `gh-unresolved-threads`), `resolve-comments` (not `gh-resolve-threads`)
-- Directories match skill names: `skills/list-unresolved-comments/SKILL.md`
+- GitHub thread-related skills: `list-unresolved-comments`, `resolve-comments`
+- Directories match skill names: `skills/review/list-unresolved-comments/SKILL.md`
 
 ## Common Development Tasks
 
@@ -127,11 +129,6 @@ Git workflow uses:
 - Merge serialization: only one ff-only merge to base at a time
 - Progress file (`progress.md` colocated with tasks.md) tracks state for resumability
 
-## Project Status
-
-- Initial plugin structure with 7 skills
-- All skills use GraphQL for GitHub operations where needed
-- BambooHR integration for timesheet automation
-- Multi-agent orchestration for complex task workflows
+## Testing
 
 No active CI/CD, tests, or build process — this is a prompt/workflow plugin, not a compiled application.
