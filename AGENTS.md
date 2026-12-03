@@ -13,15 +13,18 @@ The plugin is published as a Claude Code plugin and installed as `gtools:` prefi
 ```
 gtools/
 ├── .claude-plugin/
-│   └── plugin.json           # Plugin metadata (name, version, author)
+│   └── plugin.json           # Plugin metadata (name, version, author, userConfig)
 ├── skills/                   # Grouped by category folder; each skill in its own directory
 │   ├── git/squash-branch/
 │   ├── review/               # pre-commit-review, post-push-review,
 │   │                         # list-unresolved-comments, resolve-comments
 │   ├── orchestration/team-lead/
 │   └── productivity/update_timesheets/
+├── rules/                    # Opt-in portable rules (plan-mode, language, ...), one .md each
+├── scripts/                  # session-start.sh (rules hook), setup.sh (tool check/install)
+├── tests/hooks.sh            # Smoke tests for the hooks and the rules loader
 └── hooks/
-    └── hooks.json           # Pre/post-tool-use hooks for triggering skills
+    └── hooks.json           # Pre/post-tool-use and session-start hooks
 ```
 
 ### Skills
@@ -35,17 +38,18 @@ Available skills:
 1. **squash-branch** — consolidate all commits since a base branch into one, with auto-generated message
 2. **resolve-comments** — bulk resolve unresolved review threads on a PR via GitHub GraphQL
 3. **list-unresolved-comments** — fetch and display unresolved review threads
-4. **post-push-review** — watch the code-review GitHub Action after push, fix issues, re-push until clean
+4. **post-push-review** — wait for the PR reviewer (app or Action) after push, fix unresolved threads, re-push (max 3 cycles)
 5. **pre-commit-review** — run code-review skill before committing, iterate until issues resolved
 6. **update_timesheets** — submit BambooHR timesheet entries with date parsing and shift calculation
 7. **team-lead** — orchestrate multi-developer task execution with Agent Teams (Lead + 2 Devs + Reviewer)
 
 ### Hooks
 
-Two hooks are defined in `hooks/hooks.json`:
+Three hooks are defined in `hooks/hooks.json`:
 
 - **PreToolUse (git commit)**: **blocks** the commit until pre-commit-review creates an approval marker
 - **PostToolUse (git push)**: reminds user to run post-push-review skill after pushing
+- **SessionStart**: `scripts/session-start.sh` injects the opt-in `rules/*.md` selected by `GTOOLS_RULES` / the `rules` plugin option (default none); a rule with `requires: <tool>` frontmatter is skipped if the tool is missing
 
 ## Skill Development
 
