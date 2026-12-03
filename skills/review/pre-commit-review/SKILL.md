@@ -28,8 +28,9 @@ Ensure that no commit is made without first running an automated code review (vi
    5. Stage everything you intend to commit first (`git add ...`). The marker is a hash of the **staged** diff, so commit with a plain `git commit -m` — never `git commit -a` or `git commit <path>`, which change what is committed after the hash was taken and make the hook block the commit.
       Then create the approval marker in a **separate Bash call** (no `git commit` in this call — the PreToolUse hook fires at the tool-call boundary, so the marker must exist before the commit call is made):
       ```bash
-      ${CLAUDE_PLUGIN_ROOT}/skills/review/pre-commit-review/src/before-commit.sh --approve
+      ${CLAUDE_PLUGIN_ROOT}/skills/review/pre-commit-review/src/before-commit.sh --approve [dir]
       ```
+      The optional `dir` is the repository or worktree you are committing in (default: the current directory). The hook runs in the session's directory, so when you commit elsewhere, use `git -C <dir> commit` (or `cd <dir> && git commit`) together with `--approve <dir>`.
       Then commit in a **second, separate Bash call** — the hook fires here, finds the marker, and allows the commit through:
       ```bash
       git commit -m "<your commit message>"

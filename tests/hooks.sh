@@ -7,12 +7,12 @@ AFTER="bash $ROOT/skills/review/post-push-review/src/after-push.sh"
 fail=0
 command -v jq >/dev/null || { echo 'jq is required'; exit 1; }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected '$2', got '$3')"; fail=1; fi; }
-payload() { jq -n --arg c "$1" '{tool_input:{command:$c}}'; }
+payload() { jq -n --arg c "$1" --arg d "$PWD" '{cwd:$d, tool_input:{command:$c}}'; }
 # no output from a hook means "allow" / "no reminder"
 decision() { out=$(payload "$1" | $BEFORE); [ -z "$out" ] && echo allow || echo "$out" | jq -r '.hookSpecificOutput.permissionDecision'; }
 has_context() { out=$(payload "$1" | $AFTER); [ -n "$out" ] && echo yes || echo no; }
 
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+TMP=$(mktemp -d); R2=$(mktemp -d); trap 'rm -rf "$TMP" "$R2"' EXIT
 cd "$TMP" && git init -q && git config user.email t@t && git config user.name t
 export CLAUDE_PROJECT_DIR="$TMP"
 echo a > f && git add f
@@ -36,6 +36,22 @@ check "commit with marker is allowed"        allow "$(decision 'git commit -m x'
 check "marker survives a failed commit (retry ok)" allow "$(decision 'git commit -m x')"
 $BEFORE --approve >/dev/null; echo b > g && git add g
 check "marker is bound to the staged diff"   deny  "$(decision 'git commit -m x')"
+
+# commits that run in another directory/worktree than the hook's cwd
+(cd "$R2" && git init -q && echo z > z && git add z)
+check "git -C <other repo> commit is denied"  deny  "$(decision "git -C $R2 commit -m x")"
+check "cd <other repo> && commit is denied"   deny  "$(decision "cd $R2 && git commit -m x")"
+$BEFORE --approve "$R2" >/dev/null
+check "--approve <dir> allows git -C <dir>"   allow "$(decision "git -C $R2 commit -m x")"
+check "--approve <dir> allows cd <dir> &&"    allow "$(decision "cd $R2 && git commit -m x")"
+check "approving <dir> does not cover cwd"    deny  "$(decision 'git commit -m x')"
+# fail closed: unparsable directories and look-alike text must not let a commit through
+check "commit -C <sha> (reuse message) denied" deny  "$(decision 'git commit -C HEAD')"
+check "'cd x' inside the message is ignored"   deny  "$(decision 'git commit -m "run cd build first"')"
+check "'-C x' inside the message is ignored"   deny  "$(decision 'git commit -m "fix -C bar"')"
+check "unresolvable -C path falls back to cwd" deny  "$(decision 'git -C ~/no/such/dir commit -m x')"
+check "path with spaces falls back to cwd"     deny  "$(decision 'git -C "/no such/dir" commit -m x')"
+check "last cd wins (cd a && cd <repo>)"       allow "$(decision "cd /nonexistent && cd $R2 && git commit -m x")"
 
 check "git push triggers post-push reminder" yes "$(has_context 'git push origin main')"
 check "git -C dir push triggers reminder"    yes "$(has_context 'git -C . push')"
