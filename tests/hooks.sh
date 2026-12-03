@@ -1,0 +1,46 @@
+#!/bin/bash
+# Smoke tests for the commit and push hooks. Run: bash tests/hooks.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BEFORE="bash $ROOT/skills/review/pre-commit-review/src/before-commit.sh"
+AFTER="bash $ROOT/skills/review/post-push-review/src/after-push.sh"
+fail=0
+command -v jq >/dev/null || { echo 'jq is required'; exit 1; }
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected '$2', got '$3')"; fail=1; fi; }
+payload() { jq -n --arg c "$1" '{tool_input:{command:$c}}'; }
+# no output from a hook means "allow" / "no reminder"
+decision() { out=$(payload "$1" | $BEFORE); [ -z "$out" ] && echo allow || echo "$out" | jq -r '.hookSpecificOutput.permissionDecision'; }
+has_context() { out=$(payload "$1" | $AFTER); [ -n "$out" ] && echo yes || echo no; }
+
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+cd "$TMP" && git init -q && git config user.email t@t && git config user.name t
+export CLAUDE_PROJECT_DIR="$TMP"
+echo a > f && git add f
+
+check "commit without marker is denied"      deny  "$(decision 'git commit -m x')"
+check "git -C dir commit is denied"          deny  "$(decision 'git -C . commit -m x')"
+check "rtk git commit is denied"             deny  "$(decision 'rtk git commit -m x')"
+check "git --no-pager log --grep commit is allowed" allow "$(decision 'git --no-pager log --grep commit')"
+check "quoted -c value with spaces is denied" deny  "$(decision 'git -c user.name="A B" commit -m x')"
+check "absolute-path git commit is denied"  deny  "$(decision '/usr/bin/git commit -m x')"
+check "space-separated --git-dir is denied"  deny  "$(decision 'git --git-dir /x/.git commit -m x')"
+check "git --no-pager commit is denied"   deny  "$(decision 'git --no-pager commit -m x')"
+check "non-commit git command is allowed"    allow "$(decision 'git status')"
+check "'commit' as an argument is allowed"   allow "$(decision 'git log --grep commit')"
+payload 'git commit -m x' | $BEFORE >/dev/null; check "hook exits 0 on deny" 0 "${PIPESTATUS[1]}"
+
+EMPTY=$(mktemp -d); (cd "$EMPTY" && git init -q && $BEFORE --approve >/dev/null 2>&1); rc=$?; rm -rf "$EMPTY"
+check "--approve refuses an empty stage" 1 "$rc"
+$BEFORE --approve >/dev/null
+check "commit with marker is allowed"        allow "$(decision 'git commit -m x')"
+check "marker survives a failed commit (retry ok)" allow "$(decision 'git commit -m x')"
+$BEFORE --approve >/dev/null; echo b > g && git add g
+check "marker is bound to the staged diff"   deny  "$(decision 'git commit -m x')"
+
+check "git push triggers post-push reminder" yes "$(has_context 'git push origin main')"
+check "git -C dir push triggers reminder"    yes "$(has_context 'git -C . push')"
+check "git push --dry-run does not trigger reminder" no "$(has_context 'git push --dry-run')"
+check "git --no-pager log --grep push no reminder" no "$(has_context 'git --no-pager log --grep push')"
+check "git pull does not trigger reminder"   no  "$(has_context 'git pull')"
+
+exit $fail

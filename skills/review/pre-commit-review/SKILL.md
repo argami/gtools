@@ -18,8 +18,8 @@ Ensure that no commit is made without first running an automated code review (vi
    2. If issues are found:
       - Fix the reported issues in the code.
       - Re-run the `code-review` skill on the updated code.
-      - Repeat this fix-and-review cycle until the skill reports no remaining issues.
-   3. If, after several reasonable attempts, an issue cannot be resolved automatically (e.g. it requires a design decision, external input, or looks like a false positive):
+      - Repeat this fix-and-review cycle until the skill reports no remaining issues (at most 3 cycles, see below).
+   3. Stop after **3 fix-and-review cycles**, or earlier if an issue cannot be resolved automatically (e.g. it requires a design decision, external input, or looks like a false positive):
       - Stop before committing.
       - Clearly list the unresolved issue(s) and explain why they could not be fixed automatically.
       - Ask the user how to proceed (fix manually, accept the risk, or mark it as a known false positive).
@@ -28,9 +28,7 @@ Ensure that no commit is made without first running an automated code review (vi
    5. Stage everything you intend to commit first (`git add ...`). The marker is a hash of the **staged** diff, so commit with a plain `git commit -m` — never `git commit -a` or `git commit <path>`, which change what is committed after the hash was taken and make the hook block the commit.
       Then create the approval marker in a **separate Bash call** (no `git commit` in this call — the PreToolUse hook fires at the tool-call boundary, so the marker must exist before the commit call is made):
       ```bash
-      command -v sha256sum >/dev/null 2>&1 && HASHER="sha256sum" || HASHER="shasum -a 256"
-      HASH=$( { printf '%s\n' "${CLAUDE_PROJECT_DIR:-$(pwd)}"; git diff --staged; } | $HASHER | cut -d' ' -f1)
-      touch "/tmp/gtools-review-${HASH}"
+      ${CLAUDE_PLUGIN_ROOT}/skills/review/pre-commit-review/src/before-commit.sh --approve
       ```
       Then commit in a **second, separate Bash call** — the hook fires here, finds the marker, and allows the commit through:
       ```bash
@@ -43,4 +41,4 @@ Ensure that no commit is made without first running an automated code review (vi
 ## Notes
 
 - This skill should trigger passively, i.e. without the user needing to explicitly invoke it, whenever a commit is about to happen or a development task is being wrapped up.
-- This plugin ships a `PreToolUse` hook on `git commit` (`hooks/hooks.json`) that blocks the commit until this skill creates the approval marker.
+- This plugin ships a `PreToolUse` hook on `git commit` (`hooks/hooks.json`) that blocks the commit until this skill creates the approval marker with `before-commit.sh --approve`. Other gtools skills that commit on the user's behalf (`squash-branch`, `team-lead`) call the same `--approve` command.

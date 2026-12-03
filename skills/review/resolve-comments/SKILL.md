@@ -18,82 +18,33 @@ arguments:
 
 Bulk resolve unresolved review threads using the `resolveReviewThread` GraphQL mutation.
 
-`gh` fills `{owner}`/`{repo}` from the current directory's repository. If a query fails with a resolve/not-found error (outside a repo, or fork vs upstream), ask the user for the owner and repo and substitute them.
+### Step 1 — Get the thread IDs
 
-### Step 1 — Detect the PR number
-
-```bash
-gh pr view --json number --jq '.number'
-```
-
-If the command fails (not on a PR branch), ask the user for the PR number.
-
-### Step 2 — Fetch thread IDs to resolve
+Use the list script (see `/gtools:list-unresolved-comments`); pass `--outdated-only` if requested, and extract the IDs:
 
 ```bash
-gh api graphql --paginate \
-  -F owner='{owner}' \
-  -F repo='{repo}' \
-  -F number=<pr_number> \
-  -f query='
-query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
-  repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) {
-      reviewThreads(first: 100, after: $endCursor) {
-        pageInfo { hasNextPage endCursor }
-        nodes {
-          id
-          isResolved
-          isOutdated
-          path
-          line
-        }
-      }
-    }
-  }
-}' | jq -s '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false) | .id]'
+${CLAUDE_PLUGIN_ROOT}/skills/review/list-unresolved-comments/src/threads.sh [--outdated-only] | jq -r '.[].id'
 ```
 
-**If `--outdated-only` flag is passed**, modify the filter to also require `isOutdated: true`:
+If the user named specific threads, or you just fixed some in code (e.g. from `/gtools:post-push-review`), use only those IDs.
+
+### Step 2 — Resolve them
 
 ```bash
-| jq -s '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false and .isOutdated == true) | .id]'
+${CLAUDE_PLUGIN_ROOT}/skills/review/resolve-comments/src/resolve.sh <thread-id>...
 ```
 
-Store the array of IDs from the jq output.
+It prints `ok <id>` or `fail <id>: <error>` per thread and a final `resolved X of Y`.
 
-### Step 3 — Resolve each thread
+### Step 3 — Report results
 
-For each thread ID from Step 2, execute the mutation:
+- **"Resolved X thread(s) on PR #N"** (all succeeded)
+- **"Resolved X of Y thread(s) on PR #N"** (some failed; list the failing IDs and errors)
+- **"No threads to resolve on PR #N"** (zero IDs)
 
-```bash
-gh api graphql \
-  -F threadId='<thread_id>' \
-  -f query='
-mutation($threadId: ID!) {
-  resolveReviewThread(input: { threadId: $threadId }) {
-    thread {
-      id
-      isResolved
-    }
-  }
-}'
-```
-
-Check the response. If `thread.isResolved` is `true`, the thread was successfully resolved.
-
-### Step 4 — Report results
-
-Display a summary:
-- **"Resolved X thread(s) on PR #N"** (if all succeeded)
-- **"Resolved X of Y thread(s) on PR #N"** (if any failed)
-- **"No threads to resolve on PR #N"** (if the filter returned zero IDs)
-
-When `--outdated-only` was used, note it in the summary: **"Resolved X outdated thread(s) on PR #N"**
+With `--outdated-only`: **"Resolved X outdated thread(s) on PR #N"**.
 
 ### Notes
 
-- The `id` field is the GitHub node ID (starts with `PRRT_` followed by alphanumerics).
-- If a mutation fails, report which thread ID failed and the error message.
-- Do NOT resolve threads unless the user explicitly asks (`/gtools:list-unresolved-comments` shows them first for this purpose).
+- Do NOT resolve threads unless the user explicitly asks (`/gtools:list-unresolved-comments` shows them first for this purpose) or a skill that fixed them in code asks for it.
 - Authentication must have write access to the PR's repo.

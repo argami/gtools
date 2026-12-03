@@ -12,81 +12,36 @@ arguments:
 
 ## GitHub Unresolved Review Threads
 
-Fetch and display all review threads with `isResolved: false` for the current repo and PR.
+List all review threads with `isResolved: false` on the current repo's PR.
 
-`gh` fills `{owner}`/`{repo}` from the current directory's repository. If a query fails with a resolve/not-found error (outside a repo, or fork vs upstream), ask the user for the owner and repo and substitute them.
+### Step 1 — Fetch the threads
 
-### Step 1 — Detect the PR number
-
-```bash
-gh pr view --json number --jq '.number'
-```
-
-If the command fails (not on a PR branch), ask the user for the PR number.
-
-### Step 2 — Fetch unresolved threads
+Run the bundled script (it detects the repo and the PR of the current branch, and handles pagination):
 
 ```bash
-gh api graphql --paginate \
-  -F owner='{owner}' \
-  -F repo='{repo}' \
-  -F number=<pr_number> \
-  -f query='
-query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
-  repository(owner: $owner, name: $repo) {
-    pullRequest(number: $number) {
-      reviewThreads(first: 100, after: $endCursor) {
-        totalCount
-        pageInfo { hasNextPage endCursor }
-        nodes {
-          id
-          isResolved
-          isOutdated
-          path
-          line
-          comments(first: 1) {
-            nodes {
-              body
-              author { login }
-              createdAt
-            }
-          }
-        }
-      }
-    }
-  }
-}' | jq -s '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)]'
+${CLAUDE_PLUGIN_ROOT}/skills/review/list-unresolved-comments/src/threads.sh [--outdated-only] [PR_NUMBER]
 ```
 
-**If `--outdated-only` flag is passed**, modify the `jq` filter to also require `isOutdated: true`:
+It prints a JSON array; each item has `id`, `isOutdated`, `path`, `line`, `author`, `body`, `createdAt`. Pass `--outdated-only` when the user's request includes that flag. If it fails because `gh` cannot resolve the repo or PR (outside a repo, fork vs upstream, no PR on this branch), ask the user for the PR number or repo and retry.
 
-```bash
-| jq -s '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false and .isOutdated == true)]'
-```
+### Step 2 — Display results
 
-### Step 3 — Display results
-
-Present the unresolved threads in a clean table or list. For each thread show:
+Present the threads in a clean table or list:
 
 | Field | Source |
 |---|---|
 | # | index (1-based) |
 | File | `path` |
 | Line | `line` (or `"—"` if null) |
-| Author | `comments.nodes[0].author.login` |
-| Comment | first 120 chars of `comments.nodes[0].body` |
+| Author | `author` |
+| Comment | first 120 chars of `body` |
 | Outdated | `isOutdated` (flag with ⚠️ if true) |
 
-Lead with a summary line: **"X unresolved thread(s) on PR #N"**.
+Lead with a summary line: **"X unresolved thread(s) on PR #N"**. With `--outdated-only`: **"X outdated+unresolved thread(s) on PR #N"**. If there are zero threads, say so clearly.
 
-When `--outdated-only` filter is active, use: **"X outdated+unresolved thread(s) on PR #N"**.
-
-If there are zero threads, say so clearly.
-
-Keep the `id` field available (but you don't need to show it in the table) — the user may ask to resolve threads in a follow-up.
+Keep the `id` values in context (do not show them in the table) — the user may ask to resolve threads in a follow-up.
 
 ### Notes
 
 - Outdated threads (`isOutdated: true`) are still unresolved — include them but call them out.
 - Do NOT resolve any threads unless the user explicitly asks.
-- The `id` values are GitHub node IDs needed for the `resolveReviewThread` mutation — keep them in context.

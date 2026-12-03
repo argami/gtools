@@ -100,6 +100,12 @@ JIRA TICKETS: While reading TASKS_FILE, record the `ticket-id` field for each
   ticket-id and keep it in memory for the entire run. Tasks without this field
   are silently skipped for all Jira operations — this is always a no-op if
   absent.
+  Target statuses (Jira workflows differ per project): JIRA_IN_PROGRESS =
+  "In Progress", JIRA_IN_REVIEW = "In Review", JIRA_DONE = "Done" by default.
+  If TASKS_FILE has a `jira-statuses:` entry (e.g. `jira-statuses: in-progress=Doing,
+  in-review=Code Review, done=Closed`), use those names instead. Transition
+  commands run non-interactively (`--status ... --yes`); a failure is logged
+  and never blocks the run.
 
 ═══════════════════════════════════════════════════════
 ## 2. GIT WORKFLOW  (linear history via rebase — read before assigning anything)
@@ -380,6 +386,7 @@ GIT WORKFLOW (mandatory — see the Lead's Section 2 for full detail):
 - On receiving a task: fetch, checkout+pull the base branch (--ff-only),
   then `git checkout -b dev-a/<task-id>` before writing any code.
 - Commit incrementally with clear, atomic commits (no squashing later).
+- The plugin's pre-commit hook blocks `git commit` until an approval marker exists for the staged diff. The Reviewer gate below replaces the per-commit review, so before each commit: `git add` what you want to commit, run `${CLAUDE_PLUGIN_ROOT}/skills/review/pre-commit-review/src/before-commit.sh --approve` in its own Bash call, then run `git commit -m ...` (plain, never `-a` or with paths) in a separate call.
 - If the Lead messages you that the base branch moved (because it merged
   another task while you were still working), rebase right away — don't
   wait until you finish your own task: `git fetch` then
@@ -440,6 +447,7 @@ GIT WORKFLOW (mandatory — see the Lead's Section 2 for full detail):
 - On receiving a task: fetch, checkout+pull the base branch (--ff-only),
   then `git checkout -b dev-b/<task-id>` before writing any code.
 - Commit incrementally with clear, atomic commits (no squashing later).
+- The plugin's pre-commit hook blocks `git commit` until an approval marker exists for the staged diff. The Reviewer gate below replaces the per-commit review, so before each commit: `git add` what you want to commit, run `${CLAUDE_PLUGIN_ROOT}/skills/review/pre-commit-review/src/before-commit.sh --approve` in its own Bash call, then run `git commit -m ...` (plain, never `-a` or with paths) in a separate call.
 - If the Lead messages you that the base branch moved (because it merged
   another task while you were still working), rebase right away — don't
   wait until you finish your own task: `git fetch` then
@@ -593,7 +601,7 @@ ASSIGN-AS-SOON-AS-ELIGIBLE:
 JIRA (on assignment, Lead only — only if task has a ticket-id):
   After updating PROGRESS_FILE and before messaging the developer, run:
     acli jira workitem assign --key <ticket-id> --assignee @me
-    acli jira workitem transition --key <ticket-id>   # select "In Progress" when prompted
+    acli jira workitem transition --key <ticket-id> --status "<JIRA_IN_PROGRESS>" --yes
   If either command fails, log the error and continue — Jira failure does not
   block the developer assignment.
 
@@ -614,7 +622,7 @@ REVIEW GATE:
     - The developer's format + type-check + test output + rebased git log
   JIRA (on forwarding to Reviewer, Lead only — only if task has a ticket-id):
     Immediately after sending the review request to "Reviewer", run:
-      acli jira workitem transition --key <ticket-id>   # select "In Review" when prompted
+      acli jira workitem transition --key <ticket-id> --status "<JIRA_IN_REVIEW>" --yes
     If the command fails, log the error and continue.
 
   The Reviewer messages its verdict back to YOU, not to the developer.
@@ -622,9 +630,17 @@ REVIEW GATE:
   Follow the MESSAGING RELIABILITY rules below for this exchange (idle
   nudge on your side, ACK/resend on the Reviewer's side).
 
-  VERDICT PARSING — when a message arrives from "Reviewer", parse it with
-  TypeSafe instead of relying on exact string format (emoji variations or
-  paraphrasing can otherwise deadlock the orchestration):
+  VERDICT PARSING — when a message arrives from "Reviewer", read the verdict
+  from its meaning, not an exact string (emoji variations or paraphrasing must
+  not deadlock the orchestration). Classify it as `approved`,
+  `changes-requested`, or `unclear` (no clear verdict yet / incomplete message):
+  - `approved` → send ACK immediately, then proceed with Section 2 step 5 merge
+  - `changes-requested` → send ACK immediately, then follow ON ❌ CHANGES REQUESTED below
+  - `unclear` → send ACK, then reply to Reviewer: "Please confirm your verdict for <task-id> — approved or changes-requested?"
+
+  OPTIONAL — only if `TYPESAFE_API_KEY` is set (this sends the reviewer's
+  message text to api.typesafe.ai; skip it otherwise): use TypeSafe for the
+  classification above:
   ```bash
   REVIEWER_MSG='<reviewer message verbatim>'
   VERDICT=$(jq -n --arg state "$REVIEWER_MSG" \
@@ -634,11 +650,7 @@ REVIEW GATE:
       -H "Content-Type: application/json" \
       -d @- | jq -r '.answers.verdict.choice')
   ```
-  - `approved` → send ACK immediately, then proceed with Section 2 step 5 merge
-  - `changes-requested` → send ACK immediately, then follow ON ❌ CHANGES REQUESTED below
-  - `unclear` → send ACK, then reply to Reviewer: "Please confirm your verdict for <task-id> — approved or changes-requested?"
-
-  **Fallback** if `TYPESAFE_API_KEY` is unset or the call fails: scan the message text for `APPROVED` or `CHANGES REQUESTED` directly.
+  If the call fails, use your own classification.
 
 ON ❌ CHANGES REQUESTED:
   YOU message the same developer (by their existing name) again with the
@@ -646,7 +658,7 @@ ON ❌ CHANGES REQUESTED:
   to the next task until approved. Update PROGRESS_FILE with ❌ and the
   issue summary; the branch stays open, unmerged.
   JIRA (Lead only — only if task has a ticket-id):
-    acli jira workitem transition --key <ticket-id>   # select "In Progress" when prompted
+    acli jira workitem transition --key <ticket-id> --status "<JIRA_IN_PROGRESS>" --yes
     If the command fails, log the error and continue.
 
 ON ✅ APPROVED:
@@ -655,7 +667,7 @@ ON ✅ APPROVED:
   Merge Serialization Rule if another merge is in flight.
   - If the merge succeeds:
     JIRA (Lead only — only if task has a ticket-id):
-      acli jira workitem transition --key <ticket-id>   # select "Done" when prompted
+      acli jira workitem transition --key <ticket-id> --status "<JIRA_DONE>" --yes
       If the command fails, log the error and continue — Jira failure does not
       block the PROGRESS_FILE update or next task assignment.
     Update PROGRESS_FILE immediately, moving the task to ## Done with

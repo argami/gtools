@@ -46,13 +46,19 @@ Use today's actual date (from the system/session context) as the reference point
 
 ## 2. Compute the shift for each date
 
-> **Note:** The shift schedule below is an example. Edit these times to match your company's working hours before using this skill.
+Read the working schedule from the optional `schedule` key of `~/.timesheets_config.json` (see step 4). Weekdays not listed have no shift. If the key is missing, use this default and tell the user once that it can be changed in the config file:
 
-Apply these rules based on day of week, and drop any date that falls on Saturday or Sunday (no shift):
+```json
+"schedule": {
+  "mon": [["09:00","13:00"], ["14:00","18:30"]],
+  "tue": [["09:00","13:00"], ["14:00","18:30"]],
+  "wed": [["09:00","13:00"], ["14:00","18:30"]],
+  "thu": [["09:00","13:00"], ["14:00","18:30"]],
+  "fri": [["09:00","15:00"]]
+}
+```
 
-- Monday–Thursday: `09:00-13:00` and `14:00-18:30` (two entries)
-- Friday: `09:00-15:00` (one entry)
-- Saturday/Sunday: skip, no entry
+Each `[start, end]` pair becomes one entry (`trackingId` 1, 2, … in order). Drop any date whose weekday has no shift (Saturday/Sunday by default).
 
 ## 3. Extract optional parameters from the prompt
 
@@ -62,7 +68,7 @@ If the user includes any of these in their message, use them instead of stored/d
 - `csrf=<value>` → x-csrf-token
 - `domain=<value>` → BambooHR company subdomain (e.g. `domain=acme` → uses `acme.bamboohr.com`)
 - `employeeId=<value>` → employee ID (no default — see step 4 if not provided/stored)
-- **dry-run intent** — call TypeSafe with a Noul question (used because it returns a calibrated probability, so a wrongly live submission to BambooHR is avoided on ambiguous phrasing in any language):
+- **dry-run intent** — decide yourself whether the user wants a preview only (any phrasing, any language); if unsure, ask: "Do you want to preview only, or submit for real?". Optional: if `TYPESAFE_API_KEY` is set, you may use TypeSafe, which returns a calibrated probability (this sends the user's message to api.typesafe.ai):
   ```bash
   USER_MSG='<user message verbatim>'
   DRYRUN_PROB=$(jq -n --arg state "$USER_MSG" \
@@ -77,7 +83,7 @@ If the user includes any of these in their message, use them instead of stored/d
   - ≤ 0.3 → live mode
   - between 0.3 and 0.7 → ask: "Do you want to preview only, or submit for real?"
 
-  **Fallback** if `TYPESAFE_API_KEY` is unset or the call fails: match keywords `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any phrase explicitly meaning "don't send".
+  Without a key (the default), or if the call fails: match keywords `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any phrase explicitly meaning "don't send".
 - `verbose` / `-v` → show the actual `curl` command(s) being run (masking tokens). Without this, never print `curl` commands to the user, in dry-run or real mode.
 
 ## 4. Load or request credentials
@@ -99,9 +105,12 @@ Expected shape:
   "phpsessid": "...",
   "csrf_token": "...",
   "employee_id": 5010,
-  "bamboohr_domain": "your-subdomain"
+  "bamboohr_domain": "your-subdomain",
+  "schedule": { "mon": [["09:00","13:00"], ["14:00","18:30"]], "fri": [["09:00","15:00"]] }
 }
 ```
+
+`schedule` is optional (see step 2); never overwrite it when saving credentials — keep the existing value.
 
 Resolution order, applied independently to each of the four values (`phpsessid`, `csrf_token`, `employee_id`, `bamboohr_domain`) — same order for normal runs and dry-runs:
 1. Value passed in the current prompt (`session=`, `csrf=`, `employeeId=`, `domain=`).
@@ -120,6 +129,8 @@ cat > ~/.timesheets_config.json << 'EOF'
 }
 EOF
 ```
+
+If the existing file has a `schedule` key, include it unchanged in the rewritten file (or edit the file with `jq` instead of overwriting it).
 
 ### How to ask for missing values
 
@@ -156,7 +167,7 @@ Keep this exact table (same rows, same order) in memory: you will re-render it i
 
 ## 6. Submit each date with curl
 
-For each valid date, build the JSON body and send it. Example for a Monday–Thursday date (two entries):
+For each valid date, build the JSON body and send it. Example for a date with two shifts:
 
 ```bash
 curl -s -X POST "https://<BAMBOOHR_DOMAIN>.bamboohr.com/timesheet/clock/entries" \
@@ -175,7 +186,7 @@ curl -s -X POST "https://<BAMBOOHR_DOMAIN>.bamboohr.com/timesheet/clock/entries"
   -w "\nHTTP_STATUS:%{http_code}\n"
 ```
 
-For Friday, send a single entry with `"start": "09:00", "end": "15:00"`.
+For a day with a single shift (Friday by default), send one entry; in general send one entry per `[start, end]` pair of that weekday in the schedule.
 
 Run these `curl` commands with your bash tool, but **do not print the command itself to the user** unless they included `verbose`/`-v` in their request — just run it silently and report the outcome (success/error) from the summary in step 7. If `verbose` was requested, you may show the command with `PHPSESSID=***` and `x-csrf-token: ***` masked instead of the real values.
 
@@ -191,7 +202,7 @@ Send one request per date (don't batch multiple dates into a single request). Ch
 
 ## 6b. Dry-run mode
 
-Dry-run mode is triggered when the TypeSafe detection in step 3 returns a probability ≥ 0.7, or (on fallback) when the user's message contains `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any explicit "don't send" phrase.
+Dry-run mode is triggered when the dry-run detection in step 3 says so (TypeSafe probability ≥ 0.7 if used), or when the user's message contains `dry-run`, `dry run`, `simular`, `simulación`, `prueba`, or any explicit "don't send" phrase.
 
 In dry-run mode:
 
