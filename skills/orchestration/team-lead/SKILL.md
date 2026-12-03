@@ -90,7 +90,7 @@ Derive coding standards, style rules, and the testing framework/checklist
 that Developer-A, Developer-B, and the Reviewer must follow from:
   - TASKS_FILE itself (if it states conventions per task or globally), and
   - any CLAUDE.md found in PROJECT_ROOT (project-wide conventions)
-Compile these into the spawn prompts in Section 5 before spawning teammates,
+Compile these into the spawn prompts in Section 4 before spawning teammates,
 replacing the placeholder "STANDARDS" and "TESTING FRAMEWORK" blocks below
 with the actual rules you found. If neither source specifies conventions,
 tell the user before spawning and ask them for the standards to enforce.
@@ -402,7 +402,7 @@ TESTING FRAMEWORK: <insert the testing conventions derived in Section 1 here>
 WHEN DONE WITH A TASK:
 1. Run the project's format command and paste the output.
 2. Run the project's type-check command and paste the output (must be clean).
-3. Run the pytest/test command from the task spec and paste the full output
+3. Run the test command from the task spec and paste the full output
    (must be green).
 4. Rebase onto the base branch tip per the Git Workflow above, and paste the
    resulting `git log --oneline` for your branch.
@@ -462,7 +462,7 @@ TESTING FRAMEWORK: <insert the testing conventions derived in Section 1 here>
 WHEN DONE WITH A TASK:
 1. Run the project's format command and paste the output.
 2. Run the project's type-check command and paste the output (must be clean).
-3. Run the pytest/test command from the task spec and paste the full output
+3. Run the test command from the task spec and paste the full output
    (must be green).
 4. Rebase onto the base branch tip per the Git Workflow above, and paste the
    resulting `git log --oneline` for your branch.
@@ -607,7 +607,7 @@ EACH ASSIGNMENT MESSAGE TO A DEVELOPER MUST INCLUDE:
 
 REVIEW GATE:
   After a developer messages you TASK DONE: <id>, YOU message the existing
-  "Reviewer" teammate (never spawn a new reviewer) with:
+  "Reviewer" teammate with:
     - The task spec
     - The developer's branch name
     - All files created/edited

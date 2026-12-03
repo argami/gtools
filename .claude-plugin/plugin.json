@@ -23,5 +23,6 @@
     "workflow",
     "automation"
   ],
+  "skills": ["./skills/git", "./skills/review", "./skills/orchestration", "./skills/productivity"],
   "hooks": "./hooks/hooks.json"
 }

@@ -24,15 +24,32 @@ Designed to reduce repetitive coordination while keeping review gates and explic
 
 ## At a glance
 
+### Review
+
 | Skill | What it does |
 |:--|:--|
-| [**team-lead**](skills/team-lead/README.md) | Coordinate two developers and a reviewer with task dependencies, worktrees, and linear merges. |
-| [**pre-commit-review**](skills/pre-commit-review/SKILL.md) | Run a review-and-fix loop before allowing a commit. |
-| [**post-push-review**](skills/post-push-review/SKILL.md) | Watch CI review results, fix reported issues, and push again. |
-| [**squash-branch**](skills/squash-branch/README.md) | Consolidate branch commits into one after showing a plan and obtaining approval. |
-| [**list-unresolved-comments**](skills/list-unresolved-comments/SKILL.md) | List unresolved review threads on the current pull request. |
-| [**resolve-comments**](skills/resolve-comments/SKILL.md) | Resolve unresolved or outdated pull-request review threads in bulk. |
-| [**update_timesheets**](skills/update_timesheets/README.md) | Calculate and submit BambooHR timesheet entries. |
+| [**pre-commit-review**](skills/review/pre-commit-review/SKILL.md) | Run a review-and-fix loop before allowing a commit. |
+| [**post-push-review**](skills/review/post-push-review/SKILL.md) | Watch CI review results, fix reported issues, and push again. |
+| [**list-unresolved-comments**](skills/review/list-unresolved-comments/SKILL.md) | List unresolved review threads on the current pull request. |
+| [**resolve-comments**](skills/review/resolve-comments/SKILL.md) | Resolve unresolved or outdated pull-request review threads in bulk. |
+
+### Git
+
+| Skill | What it does |
+|:--|:--|
+| [**squash-branch**](skills/git/squash-branch/README.md) | Consolidate branch commits into one after showing a plan and obtaining approval. |
+
+### Orchestration
+
+| Skill | What it does |
+|:--|:--|
+| [**team-lead**](skills/orchestration/team-lead/README.md) | Coordinate two developers and a reviewer with task dependencies, worktrees, and linear merges. |
+
+### Productivity
+
+| Skill | What it does |
+|:--|:--|
+| [**update_timesheets**](skills/productivity/update_timesheets/README.md) | Calculate and submit BambooHR timesheet entries. |
 
 > [!NOTE]
 > The pre-commit and post-push hooks run in an active Claude Code workflow. They are not a replacement for your repository's CI policies or human approval requirements.

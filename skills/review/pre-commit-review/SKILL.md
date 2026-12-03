@@ -42,4 +42,4 @@ Ensure that no commit is made without first running an automated code review (vi
 ## Notes
 
 - This skill should trigger passively, i.e. without the user needing to explicitly invoke it, whenever a commit is about to happen or a development task is being wrapped up.
-- Combine with a `PreToolUse` hook on `git commit` commands (see `hooks/hooks.json` in this plugin) for a more deterministic guarantee that this workflow is always followed.
+- This plugin ships a `PreToolUse` hook on `git commit` (`hooks/hooks.json`) that blocks the commit until this skill creates the approval marker.

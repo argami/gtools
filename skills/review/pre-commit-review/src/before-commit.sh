@@ -10,7 +10,7 @@ if echo "$CMD" | grep -qE '(^|\s)git commit($|\s)'; then
     rm "$MARKER"
     exit 0
   fi
-  echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "decision": "block", "reason": "Pre-commit review required. Run /gtools:pre-commit-review, fix all issues, then it will create the approval marker and retry the commit automatically."}}'
+  echo '{"systemMessage": "Pre-commit review required running /gtools:pre-commit-review", "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Pre-commit review required", "additionalContext": "Run /gtools:pre-commit-review, fix all issues, then it will create the approval marker and retry the commit automatically." }}'
   exit 2
 fi
 exit 0

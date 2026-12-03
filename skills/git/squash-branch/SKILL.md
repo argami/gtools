@@ -57,28 +57,36 @@ If `CURRENT_BRANCH` equals `BASE_BRANCH`, stop: "You are already on the base bra
 
 ---
 
-### Step 3 — Find merge-base and list commits
+### Step 3 — Find reset point and list commits
+
+Use `git log <BASE_BRANCH>..HEAD` (not `merge-base`) to list commits reachable
+from HEAD but not from `BASE_BRANCH`. This correctly handles stacked branches
+where `BASE_BRANCH` was squashed after the current branch diverged — `merge-base`
+would return the old common ancestor, including commits already captured in
+`BASE_BRANCH`'s squash.
 
 ```bash
-git merge-base HEAD <BASE_BRANCH>
-```
-
-Store as `MERGE_BASE`. Then list commits to squash:
-
-```bash
-git log <MERGE_BASE>..HEAD --oneline
+git log <BASE_BRANCH>..HEAD --oneline
 ```
 
 If the list is empty, stop: "No commits found between `<CURRENT_BRANCH>` and `<BASE_BRANCH>`. Nothing to squash."
 
 Count the commits → `COMMIT_COUNT`.
 
+Set the reset point to the tip of the base branch. This squashes only the
+commits unique to the current branch, even if `BASE_BRANCH` was itself squashed
+after this branch diverged:
+
+```bash
+RESET_POINT=$(git rev-parse <BASE_BRANCH>)
+```
+
 ---
 
 ### Step 4 — Read full commit messages
 
 ```bash
-git log <MERGE_BASE>..HEAD --pretty=format:"%H%n%s%n%b%n---COMMIT_SEPARATOR---"
+git log <BASE_BRANCH>..HEAD --pretty=format:"%H%n%s%n%b%n---COMMIT_SEPARATOR---"
 ```
 
 Store the output as `COMMIT_HISTORY`. This is the raw material for generating the new message.
@@ -93,7 +101,7 @@ Read these files in the repo root (if they exist) looking for commit message for
 - `.github/CONTRIBUTING.md`
 - `CONTRIBUTING.md`
 
-If no explicit instructions are found, classify the convention from recent history using TypeSafe:
+If no explicit instructions are found, classify the convention from recent history using TypeSafe (used because its calibrated `confidence` score gives a deterministic threshold for when to ask the user):
 
 ```bash
 git log --oneline -20 | jq -Rs \
@@ -175,7 +183,7 @@ Proceed with the squash? Reply **yes** to execute, **no** to cancel, or paste an
 
 ### Step 9 — Handle user response
 
-Use TypeSafe to classify the user's intent (handles ambiguous responses like "no wait, yes go ahead"):
+Use TypeSafe to classify the user's intent (used because a mistaken "proceed" rewrites history, so the decision is routed through a typed classifier; handles ambiguous responses like "no wait, yes go ahead"):
 
 ```bash
 USER_RESP='<user response verbatim>'
@@ -199,7 +207,7 @@ Route based on the result:
 ### Step 10 — Execute squash
 
 ```bash
-git reset --soft <MERGE_BASE>
+git reset --soft <RESET_POINT>
 ```
 
 Then commit with the approved message. Pass the full message via a heredoc to preserve formatting:

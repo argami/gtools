@@ -14,14 +14,12 @@ The plugin is published as a Claude Code plugin and installed as `gtools:` prefi
 gtools/
 ├── .claude-plugin/
 │   └── plugin.json           # Plugin metadata (name, version, author)
-├── skills/                   # Each skill in its own directory
-│   ├── squash-branch/
-│   ├── resolve-comments/
-│   ├── list-unresolved-comments/
-│   ├── post-push-review/
-│   ├── pre-commit-review/
-│   ├── update_timesheets/
-│   └── team-lead/
+├── skills/                   # Grouped by category folder; each skill in its own directory
+│   ├── git/squash-branch/
+│   ├── review/               # pre-commit-review, post-push-review,
+│   │                         # list-unresolved-comments, resolve-comments
+│   ├── orchestration/team-lead/
+│   └── productivity/update_timesheets/
 └── hooks/
     └── hooks.json           # Pre/post-tool-use hooks for triggering skills
 ```
@@ -53,7 +51,7 @@ Two hooks are defined in `hooks/hooks.json`:
 
 When adding or modifying skills:
 
-1. Create a new directory under `skills/<skill-name>/` if it doesn't exist
+1. Create a new directory under `skills/<category>/<skill-name>/` (categories: `git`, `review`, `orchestration`, `productivity`; new ones must be added to `skills` in `plugin.json`)
 2. Write a `SKILL.md` file with:
    - Frontmatter: `name`, `description`, `when_to_use`, optional `arguments` (array of {name, description, required})
    - Markdown body: step-by-step instructions (numbered, detailed, actionable)
@@ -63,8 +61,8 @@ When adding or modifying skills:
 ### Naming Conventions
 
 - Skill names use kebab-case: `skill-name` (hyphens, lowercase)
-- GitHub thread-related skills: `list-unresolved-comments` (not `gh-unresolved-threads`), `resolve-comments` (not `gh-resolve-threads`)
-- Directories match skill names: `skills/list-unresolved-comments/SKILL.md`
+- GitHub thread-related skills: `list-unresolved-comments`, `resolve-comments`
+- Directories match skill names: `skills/review/list-unresolved-comments/SKILL.md`
 
 ## Common Development Tasks
 
@@ -127,11 +125,6 @@ Git workflow uses:
 - Merge serialization: only one ff-only merge to base at a time
 - Progress file (`progress.md` colocated with tasks.md) tracks state for resumability
 
-## Project Status
-
-- Initial plugin structure with 7 skills
-- All skills use GraphQL for GitHub operations where needed
-- BambooHR integration for timesheet automation
-- Multi-agent orchestration for complex task workflows
+## Testing
 
 No active CI/CD, tests, or build process — this is a prompt/workflow plugin, not a compiled application.

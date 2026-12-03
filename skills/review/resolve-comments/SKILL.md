@@ -6,7 +6,7 @@ description: >-
   or feedback. Works on the current repo and PR automatically. Supports optional
   --outdated-only flag to resolve only outdated threads instead of all unresolved
   ones.
-when_to_use: Use this skill when the user asks to resolve, mark as resolved, or close review threads, comments, or feedback. Works on the current repo and PR automatically. Supports optional --outdated-only flag to resolve only outdated threads instead of all unresolved ones.
+when_to_use: When the user says "resolve threads", "mark as resolved", "close review comments", or "resolve outdated comments".
 argument-hint: "--outdated-only"
 arguments:
   - name: --outdated-only
@@ -105,5 +105,5 @@ When `--outdated-only` was used, note it in the summary: **"Resolved X outdated 
 
 - The `id` field is the GitHub node ID (starts with `PRRT_` followed by alphanumerics).
 - If a mutation fails, report which thread ID failed and the error message.
-- Do NOT resolve threads unless the user explicitly asks (Step 2 of `/gtools:list-unresolved-comments` keeps them in context for this purpose).
+- Do NOT resolve threads unless the user explicitly asks (`/gtools:list-unresolved-comments` shows them first for this purpose).
 - Authentication must have write access to the PR's repo.
