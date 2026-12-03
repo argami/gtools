@@ -18,9 +18,20 @@
 
 ---
 
-**gtools** is a collection of seven skills for [Claude Code](https://claude.ai/code). It brings Git and pull-request automation, iterative code reviews, multi-agent task orchestration, and timesheet management into your development workflow.
+**gtools** is a collection of seven skills for [Claude Code](https://claude.ai/code). Its core is a **review loop around your pull requests**; the rest are helpers that fit around it.
+
+- **The review loop** (`review/`): hooks make Claude run a code review before every commit, wait for your automated PR reviewer after every push, fix the unresolved threads, and resolve them. You stay in control: each loop stops after 3 cycles and asks.
+- **Git helper** (`git/`): squash a branch into one commit, only after showing you the plan and getting a yes.
+- **Orchestration** (`orchestration/`): `team-lead` runs a whole `tasks.md` plan with two developer agents and a reviewer agent, in parallel worktrees, with linear history. See [the example plan](skills/orchestration/team-lead/examples/tasks.md).
+- **Productivity** (`productivity/`): `update_timesheets` is unrelated to GitHub. It fills BambooHR timesheets and is included because it is part of the author's daily workflow; skip it if you don't use BambooHR.
 
 Designed to reduce repetitive coordination while keeping review gates and explicit approvals where they matter.
+
+```text
+edit code ─► commit ──► pre-commit-review (hook blocks until reviewed)
+                │
+                └─► push ──► post-push-review (waits for the PR reviewer, fixes threads, pushes again)
+```
 
 ## At a glance
 
