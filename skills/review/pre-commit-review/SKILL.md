@@ -25,7 +25,8 @@ Ensure that no commit is made without first running an automated code review (vi
       - Ask the user how to proceed (fix manually, accept the risk, or mark it as a known false positive).
       - Do not commit until the user explicitly confirms how to handle the remaining issue(s).
    4. Only proceed to commit once `code-review` reports zero issues, or the user has explicitly approved proceeding despite specific known issues.
-   5. Create the approval marker in a **separate Bash call** (no `git commit` in this call — the PreToolUse hook fires at the tool-call boundary, so the marker must exist before the commit call is made):
+   5. Stage everything you intend to commit first (`git add ...`). The marker is a hash of the **staged** diff, so commit with a plain `git commit -m` — never `git commit -a` or `git commit <path>`, which change what is committed after the hash was taken and make the hook block the commit.
+      Then create the approval marker in a **separate Bash call** (no `git commit` in this call — the PreToolUse hook fires at the tool-call boundary, so the marker must exist before the commit call is made):
       ```bash
       command -v sha256sum >/dev/null 2>&1 && HASHER="sha256sum" || HASHER="shasum -a 256"
       HASH=$( { printf '%s\n' "${CLAUDE_PROJECT_DIR:-$(pwd)}"; git diff --staged; } | $HASHER | cut -d' ' -f1)

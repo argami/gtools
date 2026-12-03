@@ -11,12 +11,12 @@ After pushing a branch, automatically wait for the code-review workflow to finis
 
 ## Workflow
 
-1. **Identify the run**: right after a `git push`, detect which code-review workflow is active for the current branch. Try `code-review` first, then `sandcastle`; use whichever returns a result:
+1. **Identify the run**: right after a `git push`, detect which code-review workflow is running for the pushed commit (filtering by commit SHA avoids picking up the previous push's run). Try `code-review` first, then `sandcastle`; use whichever returns a result:
    ```
-   gh run list --workflow=code-review --branch "$(git branch --show-current)" --limit 1 --json databaseId,status,conclusion
-   gh run list --workflow=sandcastle --branch "$(git branch --show-current)" --limit 1 --json databaseId,status,conclusion
+   gh run list --workflow=code-review --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId,status,conclusion
+   gh run list --workflow=sandcastle --commit "$(git rev-parse HEAD)" --limit 1 --json databaseId,status,conclusion
    ```
-   Use the run from the first workflow that returns a non-empty result. If neither returns a result, wait 10 seconds and retry once before reporting that no matching workflow run was found.
+   If `gh` reports an unknown `--commit` flag (old version), skip the retries and go straight to the branch fallback. Use the run from the first workflow that returns a non-empty result. If neither returns a result, wait 10 seconds and retry, up to 6 attempts in total (a run can take a minute to be queued), before falling back once to the newest run on the branch (`--branch "$(git branch --show-current)"`, warn the user it may belong to an earlier push), and only then reporting that no matching workflow run was found.
 2. **Watch it to completion**:
    ```
    gh run watch <run-id> --exit-status

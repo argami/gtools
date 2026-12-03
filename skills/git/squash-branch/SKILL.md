@@ -57,36 +57,43 @@ If `CURRENT_BRANCH` equals `BASE_BRANCH`, stop: "You are already on the base bra
 
 ---
 
-### Step 3 — Find reset point and list commits
+### Step 3 — Verify the branch is on top of base, list commits
 
-Use `git log <BASE_BRANCH>..HEAD` (not `merge-base`) to list commits reachable
-from HEAD but not from `BASE_BRANCH`. This correctly handles stacked branches
-where `BASE_BRANCH` was squashed after the current branch diverged — `merge-base`
-would return the old common ancestor, including commits already captured in
-`BASE_BRANCH`'s squash.
+The squash resets to the tip of `BASE_BRANCH`, so the branch must already contain it.
+Otherwise the squashed commit would carry `HEAD`'s older tree and appear to revert
+whatever landed on `BASE_BRANCH` since the branch diverged.
 
 ```bash
-git log <BASE_BRANCH>..HEAD --oneline
+git fetch origin <BASE_BRANCH>
+```
+
+If the fetch fails (offline, no `origin`, or a base that exists only locally), warn the user and set `BASE_REF=<BASE_BRANCH>`. Otherwise set `BASE_REF=origin/<BASE_BRANCH>` when local `<BASE_BRANCH>` is an ancestor of it (`git merge-base --is-ancestor <BASE_BRANCH> origin/<BASE_BRANCH>`); if local and origin have diverged, ask the user which to use. `BASE_REF` is used only in git commands; keep `<BASE_BRANCH>` (the bare name) for display, the commit message and `gh` calls.
+
+Check that the branch contains the base tip:
+
+```bash
+git merge-base --is-ancestor <BASE_REF> HEAD
+```
+
+If this fails (non-zero exit), stop: "`<CURRENT_BRANCH>` is not based on the tip of `<BASE_BRANCH>`. Rebase first (for a stacked branch whose parent was squashed: `git rebase --onto <BASE_BRANCH> <old-parent-tip>`), then run this again." Do not continue.
+
+Then list the commits to squash and set the reset point:
+
+```bash
+git log <BASE_REF>..HEAD --oneline
+RESET_POINT=$(git rev-parse <BASE_REF>)
 ```
 
 If the list is empty, stop: "No commits found between `<CURRENT_BRANCH>` and `<BASE_BRANCH>`. Nothing to squash."
 
 Count the commits → `COMMIT_COUNT`.
 
-Set the reset point to the tip of the base branch. This squashes only the
-commits unique to the current branch, even if `BASE_BRANCH` was itself squashed
-after this branch diverged:
-
-```bash
-RESET_POINT=$(git rev-parse <BASE_BRANCH>)
-```
-
 ---
 
 ### Step 4 — Read full commit messages
 
 ```bash
-git log <BASE_BRANCH>..HEAD --pretty=format:"%H%n%s%n%b%n---COMMIT_SEPARATOR---"
+git log <BASE_REF>..HEAD --pretty=format:"%H%n%s%n%b%n---COMMIT_SEPARATOR---"
 ```
 
 Store the output as `COMMIT_HISTORY`. This is the raw material for generating the new message.

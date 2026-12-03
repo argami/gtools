@@ -2,7 +2,7 @@
 name: update_timesheets
 description: Updates BambooHR timesheet entries, automatically calculating hours based on day of week.
 when_to_use: Use when the user asks to "update timesheets", "fill in hours", "clock in/out", "actualizar timesheets", "rellenar horas" or similar, in English or Spanish, specifying dates in natural language, a range, or a list.
-argument-hint: "<dates> [--dry-run] [--session <value>] [--csrf <value>] [--employeeId <value>] [--domain <value>] [--verbose]"
+argument-hint: "<dates> [--dry-run] [session=<value>] [csrf=<value>] [employeeId=<value>] [domain=<value>] [--verbose]"
 arguments:
   - name: <dates>
     description: "Dates in natural language: today, this week, 2026-08-14, ranges (2026-08-10...2026-08-14), weekday names, or Spanish equivalents"
@@ -60,7 +60,7 @@ If the user includes any of these in their message, use them instead of stored/d
 
 - `session=<value>` → PHPSESSID
 - `csrf=<value>` → x-csrf-token
-- `domain=<value>` → BambooHR company subdomain (e.g. `domain=wizeline` → uses `wizeline.bamboohr.com`)
+- `domain=<value>` → BambooHR company subdomain (e.g. `domain=acme` → uses `acme.bamboohr.com`)
 - `employeeId=<value>` → employee ID (no default — see step 4 if not provided/stored)
 - **dry-run intent** — call TypeSafe with a Noul question (used because it returns a calibrated probability, so a wrongly live submission to BambooHR is avoided on ambiguous phrasing in any language):
   ```bash
@@ -82,13 +82,15 @@ If the user includes any of these in their message, use them instead of stored/d
 
 ## 4. Load or request credentials
 
-**This step is mandatory and non-skippable, in both normal and dry-run mode.** Never proceed to the summary table (step 5) without having resolved real `phpsessid`, `csrf_token`, **and `employee_id`** first — not even "just to preview" or "just to show the table". If any of the three is missing, stop everything else and ask before doing anything more.
+**This step is mandatory and non-skippable, in both normal and dry-run mode.** Never proceed to the summary table (step 5) without having resolved real `phpsessid`, `csrf_token`, `employee_id` **and `bamboohr_domain`** first — not even "just to preview" or "just to show the table". If any of them is missing, stop everything else and ask before doing anything more.
 
 Credentials persist in `~/.timesheets_config.json` on the user's machine. Use your bash tool to read it:
 
 ```bash
 cat ~/.timesheets_config.json 2>/dev/null || echo "{}"
 ```
+
+`bamboohr_domain` is required: configs saved before it existed will be asked for it once, then it is stored (in dry-run mode it is kept in memory only, so it is asked again next time).
 
 Expected shape:
 
@@ -102,7 +104,7 @@ Expected shape:
 ```
 
 Resolution order, applied independently to each of the four values (`phpsessid`, `csrf_token`, `employee_id`, `bamboohr_domain`) — same order for normal runs and dry-runs:
-1. Value passed in the current prompt (`session=`, `csrf=`, `employeeId=`).
+1. Value passed in the current prompt (`session=`, `csrf=`, `employeeId=`, `domain=`).
 2. Value stored in `~/.timesheets_config.json`.
 3. If a value isn't found in either place, **stop and ask the user** for just that missing value (see "How to ask for missing values" below). Never invent, placeholder, guess, or default any of these — including `employee_id`, which has no default.
 
@@ -121,13 +123,13 @@ EOF
 
 ### How to ask for missing values
 
-Ask for all missing values **in a single call to your interactive question tool**, with one question per missing value (`employee_id`, `PHPSESSID`, `x-csrf-token`).
+Ask for all missing values **in a single call to your interactive question tool**, with one question per missing value (`employee_id`, `PHPSESSID`, `x-csrf-token`, `bamboohr_domain`).
 
 Important: this tool is multiple-choice, not a text field — the actual value the user types always comes through its free-text "Other" option, not through any preset option label. The tool requires **at least 2 preset options per question**, so for each question use exactly these two:
 - Option 1: "I need help finding it" (or "No lo tengo a mano" in Spanish) — just a shortcut, not meant to hold the answer.
 - Option 2: "I'll enter it now" (or "Lo voy a escribir ahora" in Spanish) — also just a shortcut; don't put the actual value here either.
 
-Neither preset option should look like it contains or should contain the real value — both are just shortcuts. Word the question itself to tell the user to type/paste the actual value using the free-text "Other" option, e.g. "What's your PHPSESSID? (use 'Other' to type/paste it)". Expect the real answers for all three values to arrive via "Other" in each question's response.
+Neither preset option should look like it contains or should contain the real value — both are just shortcuts. Word the question itself to tell the user to type/paste the actual value using the free-text "Other" option, e.g. "What's your PHPSESSID? (use 'Other' to type/paste it)". Expect the real answers for all the values to arrive via "Other" in each question's response.
 
 If you need to explain how to find `PHPSESSID`/`x-csrf-token` before asking (e.g. first time, or the user seems unsure), give this explanation in chat first, then open the interactive question tool:
 
@@ -194,7 +196,7 @@ Dry-run mode is triggered when the TypeSafe detection in step 3 returns a probab
 In dry-run mode:
 
 - Do everything in steps 1–5 normally, including step 4 (credentials are resolved exactly as in normal mode).
-- The only difference from normal mode: whatever values you end up with (typed by the user, passed as parameters, or already on disk), use them only in memory for this run. Do **not** create, update, or overwrite `~/.timesheets_config.json` in dry-run mode under any circumstance — not even if the user passed `session=`/`csrf=`/`employeeId=` in the prompt.
+- The only difference from normal mode: whatever values you end up with (typed by the user, passed as parameters, or already on disk), use them only in memory for this run. Do **not** create, update, or overwrite `~/.timesheets_config.json` in dry-run mode under any circumstance — not even if the user passed `session=`/`csrf=`/`employeeId=`/`domain=` in the prompt.
 - **Never execute the `curl` commands.** Do not call your bash/network tool to hit BambooHR at all.
 - Describe what would be sent for each date (date, entries, shift times) using the summary table — you also don't need to show the actual `curl` command unless the user also included `verbose`/`-v`. If they did, show the command(s) with `PHPSESSID=***` and `x-csrf-token: ***` masked instead of the real tokens.
 - Clearly label the output as a dry run, e.g. start with "🔎 DRY RUN — no requests were sent" (or the Spanish equivalent "🔎 SIMULACIÓN — no se ha enviado ninguna petición"). If credentials were provided this run but not saved, say so explicitly, e.g. "Credentials were used for this simulation only and were not saved."

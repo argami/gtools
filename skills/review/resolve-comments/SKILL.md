@@ -18,19 +18,9 @@ arguments:
 
 Bulk resolve unresolved review threads using the `resolveReviewThread` GraphQL mutation.
 
-### Step 1 — Detect repo owner and name
+`gh` fills `{owner}`/`{repo}` from the current directory's repository. If a query fails with a resolve/not-found error (outside a repo, or fork vs upstream), ask the user for the owner and repo and substitute them.
 
-```bash
-REMOTE_URL=$(git remote get-url origin)
-# Extract owner/repo from SSH (git@github.com:owner/repo.git) or HTTPS format
-OWNER_REPO=$(echo "$REMOTE_URL" | sed -E 's|.*github\.com[:/]([^/]+/[^/]+?)\.git$|\1|; s|.*github\.com[:/]([^/]+/[^/]+)$|\1|')
-OWNER=$(echo "$OWNER_REPO" | cut -d'/' -f1)
-REPO=$(echo "$OWNER_REPO" | cut -d'/' -f2)
-```
-
-Verify both `$OWNER` and `$REPO` are non-empty strings. If either is empty (enterprise GitHub URL, subgroup, or non-standard format), ask the user to provide the owner and repo name directly.
-
-### Step 2 — Detect the PR number
+### Step 1 — Detect the PR number
 
 ```bash
 gh pr view --json number --jq '.number'
@@ -38,18 +28,18 @@ gh pr view --json number --jq '.number'
 
 If the command fails (not on a PR branch), ask the user for the PR number.
 
-### Step 3 — Fetch thread IDs to resolve
+### Step 2 — Fetch thread IDs to resolve
 
 ```bash
 gh api graphql --paginate \
-  -F owner='<owner>' \
-  -F repo='<repo>' \
+  -F owner='{owner}' \
+  -F repo='{repo}' \
   -F number=<pr_number> \
   -f query='
-query($owner: String!, $repo: String!, $number: Int!) {
+query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      reviewThreads(first: 100) {
+      reviewThreads(first: 100, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
@@ -72,9 +62,9 @@ query($owner: String!, $repo: String!, $number: Int!) {
 
 Store the array of IDs from the jq output.
 
-### Step 4 — Resolve each thread
+### Step 3 — Resolve each thread
 
-For each thread ID from Step 3, execute the mutation:
+For each thread ID from Step 2, execute the mutation:
 
 ```bash
 gh api graphql \
@@ -92,7 +82,7 @@ mutation($threadId: ID!) {
 
 Check the response. If `thread.isResolved` is `true`, the thread was successfully resolved.
 
-### Step 5 — Report results
+### Step 4 — Report results
 
 Display a summary:
 - **"Resolved X thread(s) on PR #N"** (if all succeeded)

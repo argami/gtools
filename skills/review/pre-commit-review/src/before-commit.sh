@@ -11,6 +11,6 @@ if echo "$CMD" | grep -qE '(^|\s)git commit($|\s)'; then
     exit 0
   fi
   echo '{"systemMessage": "Pre-commit review required running /gtools:pre-commit-review", "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "Pre-commit review required", "additionalContext": "Run /gtools:pre-commit-review, fix all issues, then it will create the approval marker and retry the commit automatically." }}'
-  exit 2
+  exit 0
 fi
 exit 0
