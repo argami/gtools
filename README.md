@@ -49,7 +49,7 @@ Designed to reduce repetitive coordination while keeping review gates and explic
 
 | Skill | What it does |
 |:--|:--|
-| [**update_timesheets**](skills/productivity/update_timesheets/README.md) | Calculate and submit BambooHR timesheet entries. |
+| [**update_timesheets**](skills/productivity/update_timesheets/README.md) | Calculate and submit BambooHR timesheet entries (unofficial endpoint and session cookie: use at your own risk). |
 
 > [!NOTE]
 > The pre-commit and post-push hooks run in an active Claude Code workflow. They are not a replacement for your repository's CI policies or human approval requirements.
@@ -64,28 +64,22 @@ Designed to reduce repetitive coordination while keeping review gates and explic
 
 ### Install
 
-**Option A — Direct installation (no clone required)**
-
-```bash
-claude --plugin-url https://github.com/argami/gtools/archive/refs/heads/main.zip
-```
-
-**Option B — Personal plugin marketplace**
+**Option A — Marketplace (recommended)**
 
 Run these commands inside Claude Code:
 
 ```text
 /plugin marketplace add argami/gtools
-/plugin install gtools
+/plugin install gtools@gtools
 ```
 
-**Option C — Community marketplace (subject to approval)**
+**Option B — Try it for one session (no install)**
 
-```text
-/plugin install gtools@claude-community
+```bash
+claude --plugin-url https://github.com/argami/gtools/archive/refs/heads/main.zip
 ```
 
-**Option D — Local development**
+**Option C — Local development**
 
 ```bash
 claude --plugin-dir /path/to/gtools
@@ -101,7 +95,8 @@ claude --plugin-dir /path/to/gtools
 | Team orchestration | Claude Code Agent Teams enabled |
 | Timesheets | BambooHR credentials saved to `~/.timesheets_config.json` after initial setup |
 | TypeSafe integration | Optional `TYPESAFE_API_KEY` environment variable |
-| Review hooks | Plugin installed and hooks enabled |
+| Review hooks | Plugin installed and hooks enabled; `jq` available on `PATH` (the hooks only warn if it is missing) |
+| `post-push-review` | A review app or workflow that reviews your PRs; see the variables below |
 
 To enable Agent Teams for `team-lead`:
 
@@ -110,34 +105,42 @@ export CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1
 claude --teammate-mode auto
 ```
 
+### Environment variables
+
+| Variable | Default | Used by | Meaning |
+|:--|:--|:--|:--|
+| `GTOOLS_REVIEW_BOT` | `sandcastle` | `post-push-review` | Part of the GitHub login of the app that reviews your PRs (case-insensitive; apps appear as `name[bot]`) |
+| `GTOOLS_REVIEW_WORKFLOW` | _(unset)_ | `post-push-review` | Set to a workflow name if your reviewer is a GitHub Actions workflow instead of an app |
+| `TYPESAFE_API_KEY` | _(unset)_ | several skills | Enables the optional TypeSafe classifier (below) |
+
 ### Optional: TypeSafe
 
-Selected skills integrate with [TypeSafe](https://typesafe.ai) for calibrated semantic decisions rather than relying solely on keyword matching or inferred intent.
+Selected skills can use [TypeSafe](https://typesafe.ai) for calibrated semantic decisions. It is **off by default**: without a key, Claude makes these judgments itself. With a key set, the text listed below is sent to `api.typesafe.ai`.
 
 ```bash
 export TYPESAFE_API_KEY=your_key_here
 ```
 
-| Skill | TypeSafe responsibility | Fallback without API key |
+| Skill | TypeSafe responsibility | Text sent to TypeSafe |
 |:--|:--|:--|
-| `update_timesheets` | Detect dry-run intent across phrasings and languages | Keyword matching |
-| `squash-branch` | Classify commit-message conventions | Infer from Git history |
-| `squash-branch` | Interpret user approval or rejection | Yes/no heuristic |
-| `team-lead` | Parse reviewer verdicts | Match `APPROVED` / `CHANGES REQUESTED` |
+| `update_timesheets` | Detect dry-run intent across phrasings and languages | Your request message |
+| `squash-branch` | Classify commit-message conventions | The last 20 commit subjects |
+| `squash-branch` | Interpret approval or rejection of the plan | Your reply |
+| `team-lead` | Parse reviewer verdicts | The Reviewer's message |
 
-**TypeSafe is optional:** all supported skills retain their fallback behavior.
+**TypeSafe is optional:** every skill works the same way without it.
 
 ## Contributing
 
 Contributions and new skills are welcome.
 
-1. Create `skills/<skill-name>/`.
+1. Create `skills/<category>/<skill-name>/` (`git`, `review`, `orchestration` or `productivity`; a new category folder must also be listed in `skills` in `plugin.json`).
 2. Add a `SKILL.md` with frontmatter metadata and step-by-step instructions.
 3. Add a detailed `README.md` for complex skills.
-4. Update the version in `.claude-plugin/plugin.json` when publishing.
-5. Test the skill via `/gtools:<skill-name>` in Claude Code.
+4. Update the version in `.claude-plugin/plugin.json` when publishing (it is the only place the version lives; `marketplace.json` omits it).
+5. Test the skill via `/gtools:<skill-name>` in Claude Code, and run `bash tests/hooks.sh` if you touched the hooks.
 
-See [CLAUDE.md](CLAUDE.md) for development conventions and skill structure.
+See [AGENTS.md](AGENTS.md) for development conventions and skill structure.
 
 ## Support
 
