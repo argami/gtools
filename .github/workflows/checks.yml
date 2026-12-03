@@ -13,6 +13,6 @@ jobs:
       - name: Hook tests
         run: bash tests/hooks.sh
       - name: shellcheck
-        run: shellcheck -S warning skills/*/*/src/*.sh tests/*.sh
+        run: shellcheck -S warning skills/*/*/src/*.sh scripts/*.sh tests/*.sh
       - name: Validate plugin and marketplace
         run: npx -y @anthropic-ai/claude-code@2.1.331 plugin validate .

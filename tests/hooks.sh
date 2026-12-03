@@ -59,4 +59,9 @@ check "git push --dry-run does not trigger reminder" no "$(has_context 'git push
 check "git --no-pager log --grep push no reminder" no "$(has_context 'git --no-pager log --grep push')"
 check "git pull does not trigger reminder"   no  "$(has_context 'git pull')"
 
+SS="bash $ROOT/scripts/session-start.sh"
+check "rules: nothing loaded by default"  0 "$(env -u GTOOLS_RULES $SS | wc -c | tr -d ' ')"
+check "rules: language rule is injected"  yes "$(GTOOLS_RULES=language $SS | jq -r '.hookSpecificOutput.additionalContext' | grep -q 'always English' && echo yes || echo no)"
+check "rules: unknown name is reported"   yes "$(GTOOLS_RULES=nope $SS | jq -r '.systemMessage' | grep -q 'unknown rules' && echo yes || echo no)"
+
 exit $fail

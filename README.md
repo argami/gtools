@@ -123,6 +123,21 @@ claude --teammate-mode auto
 | `GTOOLS_REVIEW_BOT` | `sandcastle` | `post-push-review` | Part of the GitHub login of the app that reviews your PRs (case-insensitive; apps appear as `name[bot]`) |
 | `GTOOLS_REVIEW_WORKFLOW` | _(unset)_ | `post-push-review` | Set to a workflow name if your reviewer is a GitHub Actions workflow instead of an app |
 | `TYPESAFE_API_KEY` | _(unset)_ | several skills | Enables the optional TypeSafe classifier (below) |
+| `GTOOLS_RULES` | _(none)_ | session-start hook | Comma-separated rules to load into every session, or `all` (also asked when you enable the plugin) |
+
+### Portable rules
+
+`rules/*.md` are opt-in instructions injected at session start (nothing is loaded by default). Set `GTOOLS_RULES` or answer the `rules` prompt when enabling the plugin:
+
+| Rule | Needs | What it does |
+|:--|:--|:--|
+| `plan-mode` | - | Ask one question at a time while planning; iterate to consensus |
+| `language` | - | Reply in the user's language; generated artifacts always in English |
+| `code-investigation` | `cymbal` | Use the symbol index before grep |
+| `rtk` | `rtk` | Prefix shell commands with `rtk` |
+| `acli-jira` | `acli` | Create and edit Jira tickets with ADF descriptions |
+
+A rule whose tool is not installed is skipped with a notice. `bash scripts/setup.sh` checks the tools and offers to install missing ones (asks before each install). Add your own by dropping a `rules/<name>.md` with a `requires: <tool>` frontmatter line.
 
 ### Optional: TypeSafe
 
